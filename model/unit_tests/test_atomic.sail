@@ -74,6 +74,6 @@ function test_atomic_cas_denied() -> unit = {
   X(Regidx(to_bits(2))) = to_bits(1);
   X(Regidx(to_bits(4))) = to_bits(2);
   // 无论旧内存值是否等于比较值，都必须在读取前按 CAS 权限拒绝。
-  assert(execute_amo_width(AMOCAS, false, false, Regidx(to_bits(2)), Regidx(to_bits(1)), 8, Regidx(to_bits(4)))
+  assert(execute(AMO(AMOCAS, false, false, Regidx(to_bits(2)), Regidx(to_bits(1)), 8, Regidx(to_bits(4))))
          == Memory_Exception(Virtaddr(to_bits(2147483648)), E_SAMO_Access_Fault()));
 }
