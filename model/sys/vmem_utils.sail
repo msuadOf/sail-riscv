@@ -213,7 +213,9 @@ val vmem_write_addr : forall 'width, is_mem_width('width).
   -> result(bool, ExecutionResult)
 
 function vmem_write_addr(vaddr, width, data, access, aq, rl, res) = {
-  if   check_misaligned(vaddr, width)
+  // SC 不受普通访存非对齐开关放宽；必须在拆分前检查原始宽度。
+  assert(res == is_store_conditional(access));
+  if   (if res then not(is_aligned_addr(vaddr, width)) else check_misaligned(vaddr, width))
   then return Err(Memory_Exception(vaddr, E_SAMO_Addr_Align()));
 
   // 保留原始非对齐标志，在每部分真正访存前检查；不提前翻译低地址，
@@ -241,8 +243,6 @@ function vmem_write_addr(vaddr, width, data, access, aq, rl, res) = {
       // NOTE: Currently, we only announce the effective address if address translation is successful.
       // This may need revisiting, particularly in the misaligned case.
       Ok(paddr, _) => {
-        // If res is true, the load should be aligned, and this loop should only execute once.
-        assert(res == is_store_conditional(access));
         if res & not(match_reservation(bits_of(paddr))) then {
           // Check PMA and PMP access controls before reporting the
           // cancelled reservation.
@@ -260,7 +260,11 @@ function vmem_write_addr(vaddr, width, data, access, aq, rl, res) = {
 
           Ok(()) => {
             let write_value = data[(8 * (offset + 1) * bytes) - 1 .. 8 * offset * bytes];
-            match mem_write_value(paddr, bytes, write_value, aq, rl, res) {
+            // 保留原始 access，避免成功的 SC 被重构成普通 Store 后漏查 reservability。
+            match (if res then {
+              let effPriv = effectivePrivilege(access, mstatus, cur_privilege);
+              mem_write_value_priv_meta(paddr, bytes, write_value, access, effPriv, default_meta, aq, rl, res)
+            } else mem_write_value(paddr, bytes, write_value, aq, rl, res)) {
               Err(e) => return Err(Memory_Exception(Virtaddr(vaddr), e)),
               Ok(s)  => write_success = write_success & s,
             }
