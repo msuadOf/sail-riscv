@@ -5,7 +5,7 @@ function test_misaligned_access_policy() -> unit = {
   let attr : PMA = struct {
     cacheable = true, coherent = true, executable = true,
     readable = true, writable = true, read_idempotent = true, write_idempotent = true,
-    misaligned_fault = NoFault, reservability = RsrvEventual, supports_cbo_zero = true
+    misaligned_fault = NoFault, atomic_support = AMOCASQ, reservability = RsrvEventual, supports_cbo_zero = true
   };
   let region : PMA_Region = struct {
     base = 0x0000000080000000, size = 0x0000000000001000,
