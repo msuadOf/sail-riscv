@@ -20,19 +20,23 @@ function valid_fp_op(SEW : sew_bitsize, rm_3b : bits(3)) -> bool = {
   valid_sew & valid_rm
 }
 
+// Arithmetic and reductions require a floating-point element type.
+function valid_fp_standard_op(SEW : sew_bitsize, rm_3b : bits(3)) -> bool =
+  SEW >= 16 & valid_fp_op(SEW, rm_3b)
+
 // a. Normal check for floating-point instructions
 function illegal_fp_normal(vd : vregidx, vm : bits(1), SEW : sew_bitsize, rm_3b : bits(3)) -> bool = {
-  not(valid_vtype()) | not(valid_rd_mask(vd, vm)) | not(valid_fp_op(SEW, rm_3b))
+  not(valid_vtype()) | not(valid_rd_mask(vd, vm)) | not(valid_fp_standard_op(SEW, rm_3b))
 }
 
 // b. Masked check for floating-point instructions encoded with vm = 0
 function illegal_fp_vd_masked(vd : vregidx, SEW : sew_bitsize, rm_3b : bits(3)) -> bool = {
-  not(valid_vtype()) | vd == zvreg | not(valid_fp_op(SEW, rm_3b))
+  not(valid_vtype()) | vd == zvreg | not(valid_fp_standard_op(SEW, rm_3b))
 }
 
 // c. Unmasked check for floating-point instructions encoded with vm = 1
 function illegal_fp_vd_unmasked(SEW : sew_bitsize, rm_3b : bits(3)) -> bool = {
-  not(valid_vtype()) | not(valid_fp_op(SEW, rm_3b))
+  not(valid_vtype()) | not(valid_fp_standard_op(SEW, rm_3b))
 }
 
 // d. Variable width check for floating-point widening/narrowing instructions
@@ -43,12 +47,12 @@ function illegal_fp_variable_width(vd : vregidx, vm : bits(1), SEW : sew_bitsize
 
 // e. Normal check for floating-point reduction instructions
 function illegal_fp_reduction(SEW : sew_bitsize, rm_3b : bits(3)) -> bool = {
-  not(valid_vtype()) | not(assert_vstart(0)) | not(valid_fp_op(SEW, rm_3b))
+  not(valid_vtype()) | not(assert_vstart(0)) | not(valid_fp_standard_op(SEW, rm_3b))
 }
 
 // f. Variable width check for floating-point widening reduction instructions
 function illegal_fp_widening_reduction(SEW : sew_bitsize, rm_3b : bits(3), EEW : int) -> bool = {
-  not(valid_vtype()) | not(assert_vstart(0)) | not(valid_fp_op(SEW, rm_3b)) |
+  not(valid_vtype()) | not(assert_vstart(0)) | not(valid_fp_standard_op(SEW, rm_3b)) |
   not(EEW >= 8 & EEW <= elen)
 }
 
