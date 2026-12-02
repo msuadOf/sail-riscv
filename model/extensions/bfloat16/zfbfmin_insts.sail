@@ -53,5 +53,18 @@ function clause execute FCVT_S_BF16(rs1, rm, rd) = {
   RETIRE_SUCCESS
 }
 
+// The standard two-operand mnemonic encodes rm=0. Keep other encodings
+// representable without letting an assembler silently replace their rm field.
+mapping bf16_widening_encoding_rm : rounding_mode <-> string = {
+  RM_RTZ <-> "1",
+  RM_RDN <-> "2",
+  RM_RUP <-> "3",
+  RM_RMM <-> "4",
+  RM_DYN <-> "7",
+}
+
+mapping clause assembly = FCVT_S_BF16(rs1, RM_RNE, rd)
+  <-> "fcvt.s.bf16" ^ spc() ^ freg_name(rd) ^ sep() ^ freg_name(rs1)
+
 mapping clause assembly = FCVT_S_BF16(rs1, rm, rd)
-  <-> "fcvt.s.bf16" ^ spc() ^ freg_name(rd) ^ sep() ^ freg_name(rs1) ^ sep() ^ frm_mnemonic(rm)
+  <-> ".insn r 0x53, " ^ bf16_widening_encoding_rm(rm) ^ ", 0x20, " ^ freg_name(rd) ^ sep() ^ freg_name(rs1) ^ ", x6"
