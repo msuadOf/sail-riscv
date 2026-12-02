@@ -98,7 +98,8 @@ function clause execute VFWMACCBF16_VF(vm, vs2, rs1, vd) = {
   };
   var result = initial_result;
 
-  let rs1_val = bf16_to_f32_set_flags(F_BF16(rs1));
+  let (rs1_fflags, rs1_val) = bf16_to_f32(F_BF16(rs1));
+  if mask != zeros() then accrue_fflags(rs1_fflags);
 
   foreach (i from 0 to (num_elem - 1)) {
     if mask[i] == 0b1 then {
