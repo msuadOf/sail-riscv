@@ -577,6 +577,7 @@ unit_tests {
     unit_tests/test_bf16_vector_flags.sail,
     unit_tests/test_fli_assembly.sail,
     unit_tests/test_bf16_assembly.sail,
+    unit_tests/test_exact_fcvt_assembly.sail,
     if $ISLA_RESERVATION then unit_tests/test_isla_reservation.sail else [],
 }
 
