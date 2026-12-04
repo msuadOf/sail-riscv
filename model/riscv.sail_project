@@ -566,12 +566,13 @@ postlude {
 
 unit_tests {
   after postlude
-  requires prelude, core, sys, exceptions, postlude, A_types, Zaamo
+  requires prelude, core, sys, exceptions, postlude, A_types, Zaamo, FD, V, bfloat16
 
   files
     unit_tests/test_mstatus.sail,
     unit_tests/test_misaligned_access.sail,
     unit_tests/test_atomic.sail,
+    unit_tests/test_float_register_write.sail,
     if $ISLA_RESERVATION then unit_tests/test_isla_reservation.sail else [],
 }
 

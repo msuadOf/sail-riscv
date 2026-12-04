@@ -261,13 +261,21 @@ val wF_from_vector = monadic "write_register_from_vector" : forall 'n, 0 <= 'n <
 val set_F_bits : (fregidx, flenbits) -> unit effect {wreg}
 
 function set_F_bits(Fregidx(i) : fregidx, data : flenbits) = {
-    if __isla_vector_fpr then wF_from_vector(unsigned(i), data, FPRs) else wF_bits(Fregidx(i), data)
+  if __isla_vector_fpr then {
+    wF_from_vector(unsigned(i), data, FPRs);
+    freg_write_callback(Fregidx(i), data);
+    dirty_fd_context();
+  } else wF_bits(Fregidx(i), data)
 }
 
 val set_F : (fregno, flenbits) -> unit effect {wreg}
 
 function set_F(Fregno(r) : fregno, v) = {
-    if __isla_vector_fpr then wF_from_vector(r, v, FPRs) else wF(Fregno(r), v)
+  if __isla_vector_fpr then {
+    wF_from_vector(r, v, FPRs);
+    freg_write_callback(Fregidx(to_bits(r)), v);
+    dirty_fd_context();
+  } else wF(Fregno(r), v)
 }
 $else
 val get_F_bits : fregidx -> flenbits effect {rreg}
