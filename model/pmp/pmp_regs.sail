@@ -74,14 +74,14 @@ private function pmpReadAddrReg(n : range(0, 63)) -> xlenbits = {
 
   match match_type[1] {
     0b1 if G >= 2 => {
-      // [G-2..0] read as all ones to form mask, therefore we need G-1 bits.
-      let mask : xlenbits = zero_extend(ones(min(G - 1, xlen)));
+      // [G-2..0] read as all ones to form mask (G-1 bits).
+      let mask : xlenbits = if G - 1 >= xlen then ones() else ~(ones() << (G - 1));
       addr | mask
     },
 
     0b0 if G >= 1 => {
-      // [G-1..0] read as all zeros to form mask, therefore we need G bits.
-      let mask : xlenbits = zero_extend(ones(min(G , xlen)));
+      // [G-1..0] read as all zeros to form mask (G bits).
+      let mask : xlenbits = if G >= xlen then ones() else ~(ones() << G);
       addr & ~(mask)
     },
 
