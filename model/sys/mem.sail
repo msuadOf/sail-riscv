@@ -175,13 +175,15 @@ function phys_access_check forall 'n, 0 < 'n <= max_mem_access . (
   width : int('n),
   res_or_con : bool,
 ) -> option(ExceptionType) = {
-  let pmpError : option(ExceptionType) = pmpCheck(paddr, width, access, priv);
-  let pmaError : option(ExceptionType) = pmaCheck(paddr, width, access, res_or_con);
-  match (pmpError, pmaError) {
-    (None(), None())     => None(),
-    (Some(e), None())    => Some(e),
-    (None(), Some(e))    => Some(e),
-    (Some(e0), Some(e1)) => Some(highestPriorityAlignmentOrAccessFault(e0, e1)),
+  match pmaCheck(paddr, width, access, res_or_con) {
+    None() => pmpCheck(paddr, width, access, priv),
+    Some(pma_exc) =>
+      if alignmentOrAccessFaultPriority(pma_exc) == 1
+      then Some(pma_exc)
+      else match pmpCheck(paddr, width, access, priv) {
+        Some(pmp_exc) => Some(pmp_exc),
+        None()        => Some(pma_exc),
+      },
   }
 }
 
