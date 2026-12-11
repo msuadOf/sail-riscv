@@ -168,6 +168,8 @@ function vmem_read_addr(vaddr, offset, width, access, aq, rl, res) = {
   // (single-copy-atomic) memory operations, each of `bytes` width. If the load is
   // aligned, then `n` = 1 and bytes will remain unchanged.
   let ('n, 'bytes) = split_misaligned(vaddr, width);
+  // translateDataAddr checks the physical permissions of one byte on success.
+  let check_access = not(misaligned & bytes == 1);
   var data : bits(8 * 'width) = zeros();
 
   let (first, last, step) = misaligned_order(n);
@@ -182,7 +184,7 @@ function vmem_read_addr(vaddr, offset, width, access, aq, rl, res) = {
            else translateDataAddr(Virtaddr(vaddr), access, misaligned)) {
       Err(e, _) => return Err(Memory_Exception(Virtaddr(vaddr), e)),
 
-      Ok(paddr, _) => match mem_read(access, paddr, bytes, aq, rl, res) {
+      Ok(paddr, _) => match mem_read_with_access_check(access, paddr, bytes, aq, rl, res, check_access) {
         Err(e) => return Err(Memory_Exception(Virtaddr(vaddr), e)),
 
         Ok(v) => {
@@ -226,6 +228,9 @@ function vmem_write_addr(vaddr, width, data, access, aq, rl, res) = {
   // (single-copy-atomic) memory operations, each of `bytes` width. If the store is
   // aligned, then `n` = 1 and bytes will remain unchanged.
   let ('n, 'bytes) = split_misaligned(vaddr, width);
+  // The actual ordinary write uses Store(default_write_acc). PMA, PMP and
+  // effective privilege treat every Store payload the same.
+  let check_access = not(misaligned & bytes == 1 & (match access { Store(_) => true, _ => false }));
 
   let (first, last, step) = misaligned_order(n);
   var i : range(0, 'n - 1) = first;
@@ -264,7 +269,7 @@ function vmem_write_addr(vaddr, width, data, access, aq, rl, res) = {
             match (if res then {
               let effPriv = effectivePrivilege(access, mstatus, cur_privilege);
               mem_write_value_priv_meta(paddr, bytes, write_value, access, effPriv, default_meta, aq, rl, res)
-            } else mem_write_value(paddr, bytes, write_value, aq, rl, res)) {
+            } else mem_write_value_with_access_check(paddr, bytes, write_value, aq, rl, res, check_access)) {
               Err(e) => return Err(Memory_Exception(Virtaddr(vaddr), e)),
               Ok(s)  => write_success = write_success & s,
             }
