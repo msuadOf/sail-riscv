@@ -209,28 +209,23 @@ function misaligned_pma_check(
   }
 }
 
-// dispatches to MMIO regions or physical memory regions depending on physical memory map
-private function checked_mem_read forall 'n, 0 < 'n <= max_mem_access . (
+// Dispatches to MMIO or RAM after the physical access check succeeds.
+private function dispatch_mem_read forall 'n, 0 < 'n <= max_mem_access . (
   access : MemoryAccessType(mem_payload),
-  priv : Privilege,
   paddr : physaddr,
   width : int('n),
   aq : bool,
   rl : bool,
   res: bool,
   meta : bool,
-) -> MemoryOpResult((bits(8 * 'n), mem_meta)) =
-  match phys_access_check(access, priv, paddr, width, res) {
-    Some(e) => Err(e),
-    None() => {
-      if   within_mmio_readable(paddr, width)
-      then MemoryOpResult_add_meta(mmio_read(access, paddr, width), default_meta)
-      else {
-        let rk = read_kind_of_flags(aq, rl, res);
-        Ok(read_ram(rk, paddr, width, meta))
-      }
-    }
+) -> MemoryOpResult((bits(8 * 'n), mem_meta)) = {
+  if   within_mmio_readable(paddr, width)
+  then MemoryOpResult_add_meta(mmio_read(access, paddr, width), default_meta)
+  else {
+    let rk = read_kind_of_flags(aq, rl, res);
+    Ok(read_ram(rk, paddr, width, meta))
   }
+}
 
 // Atomic accesses can be done to MMIO regions, e.g. in kernel access to device registers.
 
@@ -239,21 +234,42 @@ val mem_read_priv : forall 'n, 0 < 'n <= max_mem_access . (MemoryAccessType(mem_
 val mem_read_meta : forall 'n, 0 < 'n <= max_mem_access . (MemoryAccessType(mem_payload), physaddr, int('n), bool, bool, bool, bool) -> MemoryOpResult((bits(8 * 'n), mem_meta))
 val mem_read_priv_meta : forall 'n, 0 < 'n <= max_mem_access . (MemoryAccessType(mem_payload), Privilege, physaddr, int('n), bool, bool, bool, bool) -> MemoryOpResult((bits(8 * 'n), mem_meta))
 
-// The most generic memory read operation
-function mem_read_priv_meta (access, priv, paddr, width, aq, rl, res, meta) = {
+private function mem_read_priv_meta_with_access_check forall 'n, 0 < 'n <= max_mem_access . (
+  access : MemoryAccessType(mem_payload), priv : Privilege, paddr : physaddr, width : int('n),
+  aq : bool, rl : bool, res : bool, meta : bool, check_access : bool,
+) -> MemoryOpResult((bits(8 * 'n), mem_meta)) = {
   let result : MemoryOpResult((bits(8 * 'n), mem_meta)) =
     if (aq | res) & not(is_aligned_addr(paddr, width))
     then Err(E_Load_Addr_Align())
     else match (aq, rl, res) {
       (false, true,  false) => throw(Error_not_implemented("load.rl")),
       (false, true,  true)  => throw(Error_not_implemented("lr.rl")),
-      (_, _, _)             => checked_mem_read(access, priv, paddr, width, aq, rl, res, meta)
+      (_, _, _) => {
+        let fault = if check_access then phys_access_check(access, priv, paddr, width, res) else None();
+        match fault {
+          Some(e) => Err(e),
+          None() => dispatch_mem_read(access, paddr, width, aq, rl, res, meta),
+        }
+      },
     };
   match result {
     Ok(value, _) => mem_read_callback(to_str(access), bits_of(paddr), width, value),
     Err(e) => mem_exception_callback(bits_of(paddr), exceptionType_bits(e)),
   };
   result
+}
+
+// The most generic memory read operation
+function mem_read_priv_meta (access, priv, paddr, width, aq, rl, res, meta) =
+  mem_read_priv_meta_with_access_check(access, priv, paddr, width, aq, rl, res, meta, true)
+
+// Pass false only if the successful physical check covered this exact access.
+function mem_read_with_access_check forall 'n, 0 < 'n <= max_mem_access . (
+  access : MemoryAccessType(mem_payload), paddr : physaddr, width : int('n),
+  aq : bool, rl : bool, res : bool, check_access : bool,
+) -> MemoryOpResult(bits(8 * 'n)) = {
+  let priv = effectivePrivilege(access, mstatus, cur_privilege);
+  MemoryOpResult_drop_meta(mem_read_priv_meta_with_access_check(access, priv, paddr, width, aq, rl, res, false, check_access))
 }
 
 function mem_read_meta (access, paddr, width, aq, rl, res, meta) =
@@ -273,28 +289,21 @@ function mem_write_ea (addr, width, aq, rl, con) =
   then Err(E_SAMO_Addr_Align())
   else Ok(write_ram_ea(write_kind_of_flags(aq, rl, con), addr, width))
 
-// dispatches to MMIO regions or physical memory regions depending on physical memory map
-function checked_mem_write forall 'n, 0 < 'n <= max_mem_access . (
+// Dispatches to MMIO or RAM after the physical access check succeeds.
+private function dispatch_mem_write forall 'n, 0 < 'n <= max_mem_access . (
   paddr : physaddr,
   width : int('n),
   data: bits(8 * 'n),
-  access : MemoryAccessType(mem_payload),
-  priv : Privilege,
   meta: mem_meta,
   aq : bool,
   rl : bool,
   con : bool,
 ) -> MemoryOpResult(bool) =
-  match phys_access_check(access, priv, paddr, width, con) {
-    Some(e) => Err(e),
-    None() => {
-      if   within_mmio_writable(paddr, width)
-      then mmio_write(paddr, width, data)
-      else {
-        let wk = write_kind_of_flags(aq, rl, con);
-        Ok(write_ram(wk, paddr, width, data, meta))
-      }
-    }
+  if   within_mmio_writable(paddr, width)
+  then mmio_write(paddr, width, data)
+  else {
+    let wk = write_kind_of_flags(aq, rl, con);
+    Ok(write_ram(wk, paddr, width, data, meta))
   }
 
 // Atomic accesses can be done to MMIO regions, e.g. in kernel access to device registers.
@@ -303,17 +312,36 @@ function checked_mem_write forall 'n, 0 < 'n <= max_mem_access . (
 // currently assumed to have the same alignment constraints as their
 // data.
 val mem_write_value_priv_meta : forall 'n, 0 < 'n <= max_mem_access . (physaddr, int('n), bits(8 * 'n), MemoryAccessType(mem_payload), Privilege, mem_meta, bool, bool, bool) -> MemoryOpResult(bool)
-function mem_write_value_priv_meta (paddr, width, value, access, priv, meta, aq, rl, con) = {
+private function mem_write_value_priv_meta_with_access_check forall 'n, 0 < 'n <= max_mem_access . (
+  paddr : physaddr, width : int('n), value : bits(8 * 'n), access : MemoryAccessType(mem_payload),
+  priv : Privilege, meta : mem_meta, aq : bool, rl : bool, con : bool, check_access : bool,
+) -> MemoryOpResult(bool) = {
   if (rl | con) & not(is_aligned_addr(paddr, width))
   then Err(E_SAMO_Addr_Align())
   else {
-    let result = checked_mem_write(paddr, width, value, access, priv, meta, aq, rl, con);
+    let fault = if check_access then phys_access_check(access, priv, paddr, width, con) else None();
+    let result : MemoryOpResult(bool) = match fault {
+      Some(e) => Err(e),
+      None() => dispatch_mem_write(paddr, width, value, meta, aq, rl, con),
+    };
     match result {
       Ok(_) => mem_write_callback(to_str(access), bits_of(paddr), width, value),
       Err(e) => mem_exception_callback(bits_of(paddr), exceptionType_bits(e)),
     };
     result
   }
+}
+
+function mem_write_value_priv_meta (paddr, width, value, access, priv, meta, aq, rl, con) =
+  mem_write_value_priv_meta_with_access_check(paddr, width, value, access, priv, meta, aq, rl, con, true)
+
+// Pass false only if the successful physical check covered this exact access.
+function mem_write_value_with_access_check forall 'n, 0 < 'n <= max_mem_access . (
+  paddr : physaddr, width : int('n), value : bits(8 * 'n), aq : bool, rl : bool, con : bool, check_access : bool,
+) -> MemoryOpResult(bool) = {
+  let access = Store(default_write_acc);
+  let priv = effectivePrivilege(access, mstatus, cur_privilege);
+  mem_write_value_priv_meta_with_access_check(paddr, width, value, access, priv, default_meta, aq, rl, con, check_access)
 }
 
 // Memory write with explicit Privilege, implicit MemoryAccessType and metadata
