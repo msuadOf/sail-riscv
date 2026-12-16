@@ -67,26 +67,23 @@ private function pmpReadCfgReg(n : range(0, 15)) -> xlenbits = {
   }
 }
 
-private function pmpReadAddrReg(n : range(0, 63)) -> xlenbits = {
+private function pmpTORAddr(addr : xlenbits) -> xlenbits = {
   let G = sys_pmp_grain;
-  let match_type = pmpcfg_n[n][A];
+  // TOR ignores the low G bits, even when the preceding entry is NAPOT.
+  if G >= xlen then zeros() else addr & (ones() << G)
+}
+
+private function pmpNAPOTAddr(addr : xlenbits) -> xlenbits = {
+  let G = sys_pmp_grain;
+  // Bits [G-2..0] read as ones.
+  if G < 2 then addr
+  else if G - 1 >= xlen then ones()
+  else addr | ~(ones() << (G - 1))
+}
+
+private function pmpReadAddrReg(n : range(0, 63)) -> xlenbits = {
   let addr = pmpaddr_n[n];
-
-  match match_type[1] {
-    0b1 if G >= 2 => {
-      // [G-2..0] read as all ones to form mask (G-1 bits).
-      let mask : xlenbits = if G - 1 >= xlen then ones() else ~(ones() << (G - 1));
-      addr | mask
-    },
-
-    0b0 if G >= 1 => {
-      // [G-1..0] read as all zeros to form mask (G bits).
-      let mask : xlenbits = if G >= xlen then ones() else ~(ones() << G);
-      addr & ~(mask)
-    },
-
-    _ => addr,
-  }
+  if pmpcfg_n[n][A][1] == 0b1 then pmpNAPOTAddr(addr) else pmpTORAddr(addr)
 }
 
 // Helpers to handle locked entries
