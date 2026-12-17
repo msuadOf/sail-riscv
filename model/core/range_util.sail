@@ -14,16 +14,13 @@ function range_subset forall 'n, 0 <= 'n <= 64 . (
   a_size  : bits('n),
   b_begin : bits('n),
   b_size  : bits('n),
-) -> bool = {
-  // Rotate so that be starts at 0.
-  let a_end = (a_begin + a_size) - b_begin;
-  let b_end = (b_begin + b_size) - b_begin;
-  let a_begin = a_begin - b_begin;
-  a_begin <=_u b_end & a_end <=_u b_end & a_begin <=_u a_end
-}
+) -> bool =
+  a_size <=_u b_size & (a_begin - b_begin) <=_u (b_size - a_size)
 
 $[test]
 private function test_range_subset() -> unit = {
+  let empty : bits(0) = zeros(0);
+  assert(range_subset(empty, empty, empty, empty));
   assert(range_subset(0x0, 0x0, 0x0, 0x0));
   assert(range_subset(0x1, 0x0, 0x1, 0x0));
   assert(range_subset(0x0, 0x0, 0x0, 0x1));
